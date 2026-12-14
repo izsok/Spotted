@@ -1,0 +1,582 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[magyar]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{indentfirst}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\setlength{\parindent}{1.5em}
+
+\title{Beltéri növények betegségeinek felismerése mélytanulással és mobilalkalmazással}
+\author{Verpeléti Nándor}
+\date{2026. szeptember}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Prológus}
+
+Kezdetekben, habár picit naívan, de annál céltudatosabban, agrár-mezőgazdasági felhasználás volt a projekt célja. A témakörünket, vagyis a \textbf{beltéri növények felismerését és az egyes növények állapotának klasszifikációját} az alapján választottuk, hogy segítséget nyújtson a szobanövényeink egészségének monitorozásához. Később ezt kiterjesztenénk egy olyan eszközzé a gazdáknak, ami korai, pontos felismeréssel segíthet a kezelések időzítésében és a megfelelő szer kiválasztásában, így hozzájárulhat a vegyszerhasználat csökkentéséhez és a terméshozam növeléséhez.
+
+Az inspirációt a projekthez az interneten talált különböző klasszifikációs tanulmányokból nyertük. Az egyik legelső tanulmány, ami belevezetett minket a téma mélyébe, egy kínai kutatás volt. Ebben infravörös felvételeket készítettek a növényekről, amelyekből több \textbf{tradicionális} és \textbf{mélytanulási} modellt tanítottak fel, amelyek meg tudták állapítani a növények nehézfém-szennyezettségét.\cite{infrared} A \textbf{nehézfém-szennyezettség} egyre súlyosabb probléma, egyre növekvő környezeti és mezőgazdasági hatással, mivel az olyan fémek, mint a kadmium (Cd), az ólom (Pb), a higany (Hg) és az arzén (As), \textbf{tartósak}, \textbf{mérgezők} és \textbf{felhalmozódnak} az élő szervezetekben. Ezek a szennyező anyagok elsősorban ipari szennyvizekkel, bányászattal és \textbf{túlzott vegyszerhasználattal} kerülnek a környezetbe, károsítják a talaj egészségét, csökkentik a terméshozamot és veszélyeztetik az élelmiszerbiztonságot, ami végső soron súlyos kockázatot jelent az ökoszisztémákra és az emberi egészségre egyaránt.\cite{heavymetal}
+
+Sajnos az ezekben a tanulmányokban használt infravörös kamerák nagyon messze vannak egy egyetemi hallgató költségvetésétől. Így kerestünk egy másik lehetőséget, amellyel segíteni tudjuk a világ egyre nagyobb környezeti stressz alatt lévő növényeit.
+
+A témakör mélyebb kutatása során az interneten elérhető projektek alapján megfigyelhető volt, hogy a feltanított modellek pontosságát \textit{mezőgazdasági felhasználásban} jelentősen befolyásolják a vizuális, illetve környezeti zajok. Példák erre a koszos, poros levelek, a változó fényerősség és az olyan sérülések, amelyek nem valamely betegségből származnak (jégverés, szél, rovarok).
+
+\newpage
+Ebből arra következtettünk, hogy céljaink eléréséhez elengedhetetlen egy olyan modell feltanítása, amely elsősorban ezek nélkül a külső „zajok” nélkül képes felismerni és klasszifikálni a növényeket.
+
+Ezért a projektet szándékosan \textbf{szűkebb, jobban kontrollálható környezetben}, beltéri szobanövényeken kezdtük. A beltéri növényekről készült képeken kevesebb a környezeti zaj, a betegségek pedig ugyanazokat a vizuális jegyeket mutatják (foltok, elszíneződés, hervadás), mint a haszonnövényeknél. Az itt kialakított folyamat (adatelőkészítés, modellválasztás, tanítás, kiértékelés és mobilalkalmazásba való beépítés) később változtatás nélkül alkalmazható nagyobb, mezőgazdasági adatbázisokra, például a PlantVillage-re.\cite{PlantVillage}
+
+A dolgozat felépítése a következő: először bemutatjuk a mobilalkalmazás felületét, majd a felhasznált adatbázisokat és a vizsgált növényeket és betegségeiket. Ezután áttekintjük a szóba jöhető modellarchitektúrákat, részletesen bemutatjuk a két kiválasztott modell (ResNet50 és EfficientNet-B0) tanítását és eredményeit, végül összehasonlítjuk őket.
+
+
+\section{Felhasználói felület}
+
+Már a legelső közös konzultációnkon egyértelmű volt, hogy egy okos növényfelismerő projekt legkényelmesebb felhasználói élményéhez \textbf{mobilalkalmazás} szükséges, amellyel a felhasználó le tudja fotózni a kedvenc szobanövényét, és visszakapja annak állapotát, valamint gondozási tippeket.
+
+A témaválasztásunkat az is indokolta, hogy mindketten rendelkezünk mobilfejlesztési tapasztalattal, és szerettük volna ezt a tudást tovább mélyíteni.
+
+Egy modell mobilalkalmazáshoz való összekötésére két lehetőség van. Az első esetben a \textbf{modell egy szerveren fut}, így nem terheli a felhasználó készülékét. A másik lehetőség, hogy a kép kiértékelése \textbf{az alkalmazáson belül} történik. Ez, ha nem egy kevesebb paraméterrel és számítási igénnyel rendelkező modellt használunk, jelentősen meg tudja terhelni a készülék memóriáját és akkumulátorát, illetve növeli az alkalmazás méretét is.
+
+\subsection{Technológiai választás}
+
+Az alkalmazást \textbf{Kotlin Multiplatform} és \textbf{Compose Multiplatform} keretrendszerrel készítjük. Ennek legnagyobb előnye, hogy a felhasználói felület és az üzleti logika \textbf{egyetlen közös Kotlin kódbázisban} készül, amelyből Android és iOS alkalmazás is fordítható. A platformspecifikus kód csak a belépési pontokra (Android: \texttt{MainActivity}, iOS: \texttt{MainViewController}) és a vissza-navigáció kezelésére korlátozódik.
+
+\begin{itemize}
+    \item \textbf{Kotlin} 2.1.0, \textbf{Compose Multiplatform} 1.7.3
+    \item \textbf{Android:} minimum SDK 24 (Android 7.0), cél SDK 35
+    \item \textbf{iOS:} Xcode projekt, amely a közös modult framework-ként használja
+\end{itemize}
+
+\subsection{Arculat}
+
+Az alkalmazás a \textbf{Spotted} nevet kapta (\textit{„Know your plants, spot the signs”}), ami egyszerre utal a levélfoltokra és a felismerésre. A színvilág a növényekhez illően \textbf{pasztell zöld} árnyalatokra épül: világos, enyhén zöldes háttér (\texttt{\#F4F8F5}), zöld fő szín (\texttt{\#7FB08E}) és sötétzöld szöveg (\texttt{\#1E2D24}). A növények állapotát három, egymástól jól elkülönülő szín jelzi:
+
+\begin{itemize}
+    \item \textbf{Egészséges} (\textit{Healthy}): zöld
+    \item \textbf{Figyelni kell rá} (\textit{Watch}): borostyánsárga, enyhe tünetek
+    \item \textbf{Mielőbbi beavatkozás szükséges} (\textit{Act soon}): téglavörös, súlyos betegség
+\end{itemize}
+
+A felület Material~3 alapokra épül, lekerekített sarkú kártyákkal (12, 16 és 24~dp). A logó és a növényillusztrációk nem képfájlok, hanem kódból, vektorosan rajzolt (\texttt{Canvas}) elemek, így bármilyen felbontáson élesek maradnak, és nem növelik az alkalmazás méretét.
+
+\subsection{Képernyők}
+
+Az alkalmazás három fő képernyőből áll, amelyek között az alsó navigációs sávval (\textit{Home}, \textit{Classify}, \textit{Plants}) lehet váltani, valamint egy kamera képernyőből.
+
+\begin{itemize}
+    \item \textbf{Kezdőképernyő (Home):} üdvözlő kártya rövid leírással és egy \textit{„Start classifying”} gombbal, amely közvetlenül a felismeréshez visz, alatta pedig a növényismertető elérése.
+    \item \textbf{Felismerés (Classify):} a felhasználó először kiválasztja, melyik növényét szeretné megvizsgálni. A növény előzetes kiválasztásával a modell kimenete az adott növény osztályaira szűkíthető, ami csökkenti a félreosztályozás esélyét.
+    \item \textbf{Kamera:} teljes képernyős kereső, benne egy keret, ahová a felhasználónak a levelet kell helyeznie (\textit{„Place a leaf inside the frame”}). A keret segít abban, hogy a fénykép a tanítóadatokhoz hasonló, a levélre fókuszáló kép legyen.
+    \item \textbf{Növényismertető (Plants):} lenyitható kártyák, amelyekben minden növényhez rövid leírás, gondozási tippek (fény, öntözés, talaj, hőmérséklet), illetve a lehetséges betegségek listája a fenti súlyossági címkékkel.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.23\textwidth]{01-home.png}\hfill
+    \includegraphics[width=0.23\textwidth]{02-classify.png}\hfill
+    \includegraphics[width=0.23\textwidth]{03-camera.png}\hfill
+    \includegraphics[width=0.23\textwidth]{04-plants.png}
+    \caption{Képernyőképek az alkalmazásból (Android, Pixel~7 emulátor): kezdőképernyő, növényválasztás, kamera, növényismertető}
+    \label{fig:ui_screens}
+\end{figure}
+
+\subsection{Navigáció}
+
+A navigáció egyszerű, állapotalapú megoldás: az alkalmazás az éppen kiválasztott fület, illetve a kamera képernyőn vizsgált növényt tárolja. A kamera képernyő a fülek fölé, oldalirányú csúszó animációval nyílik meg, a fülek között pedig áttűnéssel vált az alkalmazás. Androidon a rendszer vissza gombja a kamerából a növényválasztóhoz navigál vissza.
+
+\subsection{A modell integrációja}
+
+A két lehetséges megoldás közül (szerveren vagy a készüléken futó modell) a \textbf{készüléken történő kiértékelést} választottuk. Az EfficientNet-B0 modell TensorFlow Lite formátumba exportálva, float16 kvantálással mindössze \textbf{8,1~MB}, így az alkalmazás méretét csak kis mértékben növeli. Előnyei:
+
+\begin{itemize}
+    \item internetkapcsolat nélkül is működik, például kertben vagy üvegházban,
+    \item a felhasználó fényképei nem hagyják el a készüléket,
+    \item nincs szükség szerver üzemeltetésére.
+\end{itemize}
+
+A modell bemenete egy $224 \times 224$ pixeles RGB kép a 0--255 tartományban. A normalizálást maga a modell végzi, így az alkalmazásnak csak át kell méreteznie a fényképet. A kimenet a 16 osztály valószínűsége, amelyhez az osztálynevek egy külön \texttt{labels.txt} fájlban tartoznak.
+
+A jelenlegi verzió egy \textbf{felhasználói felület prototípus}: a képernyők és a navigáció elkészültek, a kamerakép és a modell bekötése még hátravan. Ezekhez a kódban előre kialakított csatlakozási pontok vannak (\texttt{onCapture}), így a felület átírása nélkül illeszthetők be. Szintén hátravan, hogy az alkalmazás növény- és betegséglistáját a modell 16 osztályához igazítsuk (Aloe Vera, kaktusz, pénzlevelű pilea, tigrislevél és zöldike).
+
+
+\section{Felhasznált adatbázis}
+
+A kezdeti modellt beltéri növényeken tanítjuk be, az alábbi két nyílt forrású adatbázis alapján:
+\begin{itemize}
+    \item Indoor Plant Disease Detection Dataset\cite{dataset.kaggle}
+    \begin{itemize}
+        \item 21\,907 kép | Aloe Vera (2500 eredeti kép), kaktusz, pénzlevelű pilea, tigrislevél és zöldike.
+    \end{itemize}
+    \item Mendeley Data adatbázis\cite{dataset.mendeley}
+    \begin{itemize}
+        \item 787 egyedi, nagy felbontású kép (adataugmentációval 4\,722) | pénzlevelű pilea, tigrislevél és zöldike.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Felosztás és kiegyensúlyozatlanság}
+
+Mindkét adatbázist előre felosztott \textbf{train}, \textbf{validation} és \textbf{test} részekkel használtuk (\ref{tab:splits}.~táblázat). A Kaggle-adatbázis 16 osztályt tartalmaz, a Mendeley-adatbázis ezek közül a pénzlevelű pilea, a tigrislevél és a zöldike 9 osztályát. A két adatbázis test képei között nincs bájtra azonos fájl.
+
+\begin{table}[H]
+\centering
+\caption{Az adatbázisok felosztása (képek száma)}
+\label{tab:splits}
+\begin{tabular}{lrrrr}
+\toprule
+Adatbázis & Train & Validation & Test & Osztályok \\
+\midrule
+Kaggle (\texttt{aloe\_cactus\_money\_snake}) & 17\,008 & 2\,078 & 2\,011 & 16 \\
+Mendeley (\texttt{money\_snake\_spider}) & 3\,299 & 711 & 712 & 9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Kaggle-adatbázis \textbf{erősen kiegyensúlyozatlan}. Az Aloe Vera képeket a készítők augmentációval többszörözték (a fájlnevek \texttt{Augmented\_<k>\_<azonosító>} alakúak), így a train részben például az egészséges aloénak 4\,286 képe van, a pénzlevelű pilea osztályainak viszont csak 135--186. Ez két következménnyel jár:
+
+\begin{itemize}
+    \item Tanításkor \textbf{osztálysúlyozást} kell alkalmazni, különben a modell az aloe-osztályok felé torzul.
+    \item A test halmaz kb. 90\%-a aloe-kép, ezért a sima accuracy főleg az aloe-osztályokon mért teljesítményt tükrözi. Emiatt az eredményeknél mindig a \textbf{macro-F1} értéket is közöljük, amely minden osztályt azonos súllyal vesz figyelembe.
+\end{itemize}
+
+A ResNet50 kiértékeléséhez egy \textbf{szűrt test halmazt} használtunk (1\,107 kép), amely a két adatbázis test részének egyesítése, az aloe-osztályokból az augmentált fájlok elhagyásával. A nem-aloe osztályok képszáma ebben pontosan a két test rész összege (például az egészséges pénzlevelű pileánál $84 + 12 = 96$).
+
+
+\section{Vizsgált növények}
+
+\subsection{Aloe Vera | 2500 kép, 5 kategória}
+Az adatbázis a modell pontosságának maximalizálása céljából különböző vizuális, illetve környezeti zajokat is tartalmaz (változó fényerősség, különböző hátterek, illetve az aloék különböző fejlődési szakaszai).
+\begin{itemize}
+    \item \textbf{Egészséges:} 780 kép
+    \item \textbf{Napperzselt:} 510 kép | A napperzselt aloén a következő tüneteket lehet észrevenni: \textbf{kifakult, fehér}, vagy \textbf{papírzacskóhoz hasonló barna} elszíneződés a növény azon oldalán, ahol a legtöbb és legerősebb fény éri.
+    \item \textbf{Rozsdabetegség:} 210 kép | A \textit{Phakopsora pachyrhizi} és a \textit{P. meibomiae} gombafajok okozzák. A fertőzés \textbf{fekete} vagy \textbf{barna, körkörös foltokat} hagy a levelen.
+    \item \textbf{Antraknózis:} 500 kép | Eleinte \textbf{kisebb, kör vagy ovális alakú, sötétzöld} foltok jelennek meg, mintha vízben áztak volna, amelyek később \textbf{kör alakú, világosbarna közepű, barnult foltokká} alakulnak. Ahogy az elváltozás idősödik, színe lassan \textbf{rozsdabarnává vagy barnává} válik. Ha elég ideig nem kezelik, az elváltozások egybefolynak, és nagyobb elhalt területet képeznek.\cite{leafspot.anthracnose2018}
+    \item \textbf{Levélfoltosság:} 500 kép | A levélfoltosságot a \textit{C. lunata} penészgomba okozza, amely eleinte körkörös, vízben ázottnak tűnő lézióként\footnote{Lézió: a szövet betegség vagy sérülés okozta, körülhatárolt elváltozása.} jelenik meg a levelek végén, illetve a levél fonákján (alsó oldalán). Idővel az elváltozások nőnek, színük \textbf{halványpirossá} válik, vízben áztatottnak tűnő peremmel. Ahogy a betegség tovább halad, az elváltozások összeesnek, és \textbf{bordó színű}, 0,5--1,4 $\times$ 0,4--1,0~cm-es foltokká válnak. A betegség késői szakaszában a foltok \textbf{kiszáradt, elhalt, sötétbordó színűvé} változnak. A betegséget az esős és a téli évszakban egyaránt megfigyelték. A \textit{C. ovoidea} esetében a tünetek megnyúlt, vízben áztatott foltokként jelentkeztek, amelyek általában a levelek tüskés szélén és fonákján alakultak ki. A foltok fokozatosan \textbf{besüllyedtek és világosbarnává} váltak, később \textbf{megnagyobbodtak, közepük sötétbarna} lett \textbf{bordóvörös szegéllyel}, méretük körülbelül 0,7--1,7 $\times$ 0,6--1,3~cm volt. Súlyos fertőzés esetén a szövetek elhalása miatt a \textbf{levelek tüskés széle befelé csavarodott}.\cite{leafspot.anthracnose2018}
+\end{itemize}
+
+\newpage
+
+\subsection{Kaktusz | 628 kép, 2 kategória}
+
+Kaktuszok esetében a kiszáradás és a túlöntözés tünetei a növény alapján megkülönböztethetetlenek. Túlöntözéskor ugyanis az elrohadó gyökér nem tud vizet juttatni a növény többi részéhez, így az tulajdonképpen ugyanúgy kiszárad. Mindkét esetben a kaktusz összezsugorodik, megráncosodik és megpuhul. Emiatt a kiszáradás felismeréséhez nincs is publikus adatbázis.
+
+\begin{itemize}
+    \item \textbf{Egészséges:} 285 kép
+    \item \textbf{\textit{Dactylopius coccus}:} 343 kép | Pajzstetű által okozott fertőzés, amely leginkább a Mediterráneumban és Európa déli részén jellemző. Ennek a fertőzésnek a kinézete szinte megegyezik a szobanövényként tartott kaktuszok legjellemzőbb kártevője, a gyapjastetű (\textit{mealybug}) által okozott tünetekkel: a tövisek tövében és a bordák mélyedéseiben megbúvó, apró, fehér vattacsomókra emlékeztető képződmények.
+\end{itemize}
+
+\subsection{Pénzlevelű pilea (Money Plant) | 3 kategória}
+\begin{itemize}
+    \item \textbf{Egészséges}
+    \item \textbf{Mangánmérgezés:} Alacsony pH-értékű föld esetén a növény túl könnyen veszi fel a föld mangántartalmát, ami levélérközi klorózist okozhat: a levelek erei közötti rész besárgul, miközben maguk az erek zöldek maradnak. Ez később teljes sárgulássá, illetve barnulássá alakulhat. Kisebb barna, illetve fekete foltok is keletkezhetnek, és a levelek el is deformálódhatnak.\cite{Manganese.money}
+    \item \textbf{Baktériumos hervadás:} A levelek szélén kezdődő barnulás és korhadás, amely idővel az egész levélre kiterjed.\cite{Wilt.money}
+\end{itemize}
+
+\subsection{Tigrislevél (Snake Plant) | 3 kategória}
+\begin{itemize}
+    \item \textbf{Egészséges}
+    \item \textbf{Levélhervadás (alulöntözés):} A levelek ráncosak, elvékonyodnak vagy befelé pöndörödnek, ahogy a víztároló sejtek elveszítik feszességüket.
+    \item \textbf{Antraknózis (gombafertőzés):} A leveleken barna, vízben áztatottnak tűnő, kör alakú léziók jelennek meg. Ahogy a gombafertőzés terjed, ezek a léziók egyesülhetnek egy nagy üszökké, amelynek közepén fekete, koncentrikus körök keletkeznek.
+\end{itemize}
+
+\newpage
+
+\subsection{Zöldike, csokrosinda (Spider Plant) | 3 kategória}
+\begin{itemize}
+    \item \textbf{Egészséges}
+    \item \textbf{Gombás levélfoltosság:} Pici, kör alakú, sötét foltok jelennek meg a levelen, amelyeket esetenként sárga udvar vesz körül.
+
+    \underline{\textbf{Lehetséges kiváltó tényezők}}
+    \begin{itemize}
+        \item Különböző gombás kórokozók, amelyeknek a magas páratartalom és a rossz légáramlás kedvez.
+        \item Öntözés közben a levelekre eső vízcseppek.
+        \item Túlzsúfolt (sűrűn ültetett) növények, amelyek akadályozzák a légáramlást.
+    \end{itemize}
+
+    \item \textbf{Levélcsúcs-elhalás:} A zöldike leggyakoribb panasza. Az ívelt levelek csúcsa megbarnul és kiszárad, míg a levél többi része zöld marad.
+
+    \underline{\textbf{Lehetséges kiváltó tényezők}}
+    \begin{itemize}
+        \item A csapvíz magas klór- vagy fluoridtartalma, a zöldike ugyanis különösen érzékeny ezekre a gyakori vízadalékokra.
+        \item Alulöntözés vagy következetlen öntözési szokások.
+        \item Alacsony páratartalom, amelynek hatására a levélcsúcsok gyorsabban kiszáradnak, mint a levél többi része.
+    \end{itemize}
+\end{itemize}
+
+\newpage
+
+\section{Modellek}
+Kutatásunk során a következő modellek keltették fel az érdeklődésünket.
+\begin{itemize}
+    \item \textbf{ResNet50}\cite{resnet}
+    \begin{itemize}
+        \item Széles körben elismert és népszerű modell, amely az elérhető projektekben átlagosan 95--97\%-os pontossággal klasszifikál.
+        \item \textit{Residual Network}, vagyis \textbf{maradékot számol}: azt tanulja meg, mennyit kell hozzáadni a bemenethez, hogy a kívánt kimenetet kapjuk.
+        \item A mély neurális hálózatoknál megszokott \textbf{eltűnő gradiens} problémáját\footnote{A hiba visszaterjesztése (backpropagation) közben a gradiensek mérete visszafelé haladva exponenciálisan zsugorodik, és szinte nullára csökken, így a korai rétegek alig tanulnak.} úgynevezett \textbf{skip connectionökkel} küszöböli ki. Hagyományos hálózatoknál az adatok lineárisan haladnak végig a rétegeken, a skip connection viszont közvetlen utat készít, amely átlép egy vagy több réteget.
+    \end{itemize}
+
+    \item \textbf{DenseNet}\cite{dense}
+    \begin{itemize}
+        \item A DenseNetet a ResNet skip connectionjeiből származó problémák enyhítésére tervezték. A ResNet az átugró kapcsolatnál a bemenetet és a réteg kimenetét \textit{összeadja}, ami összemoshatja a korábbi jellemzőket, és akadályozhatja az információáramlást. Emellett a rétegek jelentős része keveset tesz hozzá a hálózathoz, mégis mindegyiknek saját súlyai vannak, ami felesleges paraméterekhez vezet.
+        \item Alapötlete, hogy minden réteg bemenetként megkapja az \textbf{összes korábbi réteg kimenetét}. Ez a sűrű összekötés maximalizálja a rétegek közötti információáramlást, és lehetővé teszi a jellemzőtérképek (\textit{feature map}) újrahasznosítását.
+        \item Az \textbf{újrafelhasznált jellemzők} révén körülbelül felére csökkenti a paraméterek, illetve a FLOP-ok számát.
+        \item Tanítás közben viszont \textbf{jelentősen több memóriát} használ.
+        \item A PeleeNet és a LogDenseNet változatok enyhíteni tudják a tanításkori nagy memóriaigényt.
+    \end{itemize}
+
+    \item \textbf{EfficientNet-B0\ldots B7}\cite{efficientnet}
+    \begin{itemize}
+        \item \textbf{Egyszerre} növeli a hálózat \textbf{mélységét}, \textbf{szélességét} és a bemenet \textbf{felbontását} a pontosság maximalizálása érdekében (\textit{compound scaling}).
+        \item A korábbi architektúrák (például a ResNet vagy a VGG) általában csak a hálózat mélységét növelték. Az EfficientNet mögött álló kutatás azonban kimutatta, hogy ha csak egy dimenziót skálázunk, a pontosság növekedése egy ponton túl stagnálni kezd, miközben a számítási igény (FLOPs) drasztikusan megnő.
+        \item A B0--B7 változatok között ennek a skálázási együtthatónak a növelése a különbség, amellyel a pontosság és az erőforrásigény együtt nő.
+        \item Az EfficientNet-B0 vagy az EfficientNet-Lite erőforrásigénye alkalmassá teszi mobilalkalmazásban való használatra.
+    \end{itemize}
+\end{itemize}
+
+
+\section{Első vizsgált modell}
+
+\subsection{ResNet50}
+
+A modelljeink további növényekre való kiterjesztéséhez a nyilvános növényfelismerő projektekben nagy hírnévvel rendelkező PlantVillage\cite{PlantVillage} adatbázist néztük ki. Ezen az adatbázison a ResNet50 több általunk vizsgált tanulmányban is konzisztensen 96\% felett teljesített. Ez alapján úgy ítéltük meg, hogy megfelelő \textbf{baseline} modell lesz számunkra, amellyel össze tudjuk vetni a később vizsgált modelljeink teljesítményét.
+
+\begin{table}[H]
+\centering
+\caption{ResNet50 osztályonkénti eredményei a szűrt test halmazon}
+\label{tab:resnet50_report}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Osztály & Precision & Recall & F1-score & Support \\
+\midrule
+Aloe\_Anthracnose & 0.881 & 0.963 & 0.920 & 54 \\
+Aloe\_Healthy & 0.938 & 0.952 & 0.945 & 63 \\
+Aloe\_LeafSpot & 0.980 & 0.820 & 0.893 & 61 \\
+Aloe\_Rust & 0.706 & 1.000 & 0.828 & 24 \\
+Aloe\_Sunburn & 1.000 & 0.885 & 0.939 & 52 \\
+Cactus\_Dactylopius\_Opuntia & 0.971 & 0.943 & 0.957 & 35 \\
+Cactus\_Healthy & 0.933 & 0.966 & 0.949 & 29 \\
+Money\_Plant\_Bacterial\_wilt\_disease & 1.000 & 1.000 & 1.000 & 80 \\
+Money\_Plant\_Healthy & 1.000 & 1.000 & 1.000 & 96 \\
+Money\_Plant\_Manganese\_Toxicity & 1.000 & 1.000 & 1.000 & 85 \\
+Snake\_Plant\_Anthracnose & 0.963 & 1.000 & 0.981 & 79 \\
+Snake\_Plant\_Healthy & 1.000 & 0.978 & 0.989 & 91 \\
+Snake\_Plant\_Leaf\_Withering & 0.989 & 0.989 & 0.989 & 90 \\
+Spider\_Plant\_Fungal\_leaf\_spot & 1.000 & 0.875 & 0.933 & 88 \\
+Spider\_Plant\_Healthy & 0.900 & 1.000 & 0.947 & 90 \\
+Spider\_Plant\_Leaf\_Tip\_Necrosis & 1.000 & 1.000 & 1.000 & 90 \\
+\midrule
+Accuracy & & & 0.965 & 1107 \\
+Macro avg & 0.954 & 0.961 & 0.954 & 1107 \\
+Weighted avg & 0.969 & 0.965 & 0.965 & 1107 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Finomhangolás (ResNet50 v2)}
+
+Az első futáshoz képest a tanítási folyamatot módosítottuk, az architektúra, az előtanított súlyok és az optimalizáló viszont változatlan maradt.
+
+\begin{itemize}
+    \item \textbf{Erősebb adataugmentáció (csak a train halmazon):}
+    \texttt{RandomResizedCrop} (224~px, scale 0,7--1,0), vízszintes tükrözés,
+    \texttt{RandomRotation} ($\pm20^\circ$) és \texttt{ColorJitter}
+    (fényerő 0,3, kontraszt 0,3, telítettség 0,2, árnyalat 0,02).
+    Célja a fényviszonyokkal és a környezeti zajjal szembeni robusztusság.
+    \item \textbf{Label smoothing (0,1):} a veszteségfüggvény nem engedi, hogy a modell túlzottan magabiztossá váljon. Emiatt a loss értékei nem vethetők össze az alapfutáséval.
+    \item \textbf{Ütemező:} \texttt{ReduceLROnPlateau} helyett \texttt{CosineAnnealingLR}
+    ($T_{max}=10$), így a tanulási ráta az utolsó epochig fokozatosan csökken.
+    \item \textbf{Epochok száma:} az eredeti 8-at 10-re növeltük.
+    \item \textbf{Vegyes pontosság (AMP)} és \texttt{cudnn.benchmark}: a tanítás gyorsítására.
+\end{itemize}
+
+Változatlan maradt: ResNet50 ImageNet-előtanított súlyokkal (IMAGENET1K\_V2),
+dropout 0,3 az osztályozó réteg előtt, AdamW optimalizáló (kezdeti $LR = 10^{-4}$,
+weight decay $10^{-4}$), batch méret 32, bemeneti méret $224 \times 224$.
+Mindkét futást ugyanazon a szűrt test halmazon (1\,107 kép, az augmentált
+fájlok nélkül) értékeltük.
+
+\[ \text{Accuracy: } 0.965 \rightarrow 0.979 \quad (\Delta = +0.014) \]
+
+\begin{table}[H]
+\centering
+\caption{ResNet50 alap és továbbfejlesztett futás összehasonlítása a szűrt test halmazon (accuracy: 0.965 $\rightarrow$ 0.979)}
+\label{tab:resnet50_compare}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Osztály & P régi & P új & R régi & R új & F1 régi & F1 új & $\Delta$F1 \\
+\midrule
+Aloe\_Anthracnose & 0.881 & 0.945 & 0.963 & 0.963 & 0.920 & 0.954 & +0.034 \\
+Aloe\_Healthy & 0.938 & 1.000 & 0.952 & 0.937 & 0.945 & 0.967 & +0.022 \\
+Aloe\_LeafSpot & 0.980 & 0.934 & 0.820 & 0.934 & 0.893 & 0.934 & +0.041 \\
+Aloe\_Rust & 0.706 & 0.958 & 1.000 & 0.958 & 0.828 & 0.958 & +0.130 \\
+Aloe\_Sunburn & 1.000 & 0.945 & 0.885 & 1.000 & 0.939 & 0.972 & +0.033 \\
+Cactus\_Dactylopius\_Opuntia & 0.971 & 0.971 & 0.943 & 0.971 & 0.957 & 0.971 & +0.014 \\
+Cactus\_Healthy & 0.933 & 0.966 & 0.966 & 0.966 & 0.949 & 0.966 & +0.017 \\
+Money\_Plant\_Bacterial\_wilt\_disease & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+Money\_Plant\_Healthy & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+Money\_Plant\_Manganese\_Toxicity & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+Snake\_Plant\_Anthracnose & 0.963 & 1.000 & 1.000 & 0.975 & 0.981 & 0.987 & +0.006 \\
+Snake\_Plant\_Healthy & 1.000 & 0.989 & 0.978 & 1.000 & 0.989 & 0.995 & +0.006 \\
+Snake\_Plant\_Leaf\_Withering & 0.989 & 0.989 & 0.989 & 1.000 & 0.989 & 0.994 & +0.005 \\
+Spider\_Plant\_Fungal\_leaf\_spot & 1.000 & 1.000 & 0.875 & 0.909 & 0.933 & 0.952 & +0.019 \\
+Spider\_Plant\_Healthy & 0.900 & 0.918 & 1.000 & 1.000 & 0.947 & 0.957 & +0.010 \\
+Spider\_Plant\_Leaf\_Tip\_Necrosis & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+\midrule
+macro avg & 0.954 & 0.976 & 0.961 & 0.976 & 0.954 & 0.976 & +0.022 \\
+weighted avg & 0.969 & 0.980 & 0.965 & 0.979 & 0.965 & 0.979 & +0.014 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\pagebreak
+
+\section{Második vizsgált modell}
+
+Az EfficientNet-B0 kis méretű, kb. 5,3 millió paraméteres (az ImageNet-osztályozó fejjel; a ResNet50 több mint 25 millió), és számításigénye alacsony, kb. 0,39 GFLOPs (a ResNet50 esetében 4,1 GFLOPs).\cite{efficientnet} Ezért mobilalkalmazásban jobban használható, ahol a memória, a számítási kapacitás és az akkumulátor korlátozott.
+
+\subsection{EfficientNet-B0}
+
+A modellt TensorFlow 2.16 / Keras keretrendszerben, transfer learninggel tanítottuk az ImageNet-en előtanított súlyokból, a 16 osztályos Kaggle-adatbázis train részén.
+
+\begin{itemize}
+    \item \textbf{Felépítés:} EfficientNet-B0 backbone (az eredeti osztályozó fej nélkül), \texttt{GlobalAveragePooling2D}, dropout 0,3, majd egy 16 kimenetű, softmax aktivációjú teljesen összekötött réteg. A teljes modell 4\,070\,067 paraméteres.
+    \item \textbf{Előfeldolgozás:} a képek $224 \times 224$ méretre skálázva, 0--255 tartományban kerülnek a modellbe, mivel az EfficientNet a normalizálást a modellen belül végzi (a ResNet50-nél ezzel szemben külön előfeldolgozás szükséges).
+    \item \textbf{Adataugmentáció (csak a train halmazon):} vízszintes és függőleges tükrözés, forgatás ($\pm 54^\circ$), nagyítás ($\pm 15\%$), kontraszt ($\pm 15\%$) és fényerő ($\pm 15\%$). Az augmentáció az adatbetöltő folyamatban fut, nem a modellben, így a mentett modell véletlenszám-műveletek nélkül exportálható TensorFlow Lite formátumba.
+    \item \textbf{Osztálysúlyozás:} a kiegyensúlyozatlanság ellensúlyozására minden osztály súlya fordítottan arányos a train halmazbeli képszámával: $w_c = \frac{N}{K \cdot n_c}$, ahol $N$ az összes kép, $K$ az osztályok, $n_c$ pedig az adott osztály képeinek száma.
+    \item \textbf{Kétfázisú tanítás:}
+    \begin{enumerate}
+        \item \textbf{Fej tanítása} (10 epoch): a backbone súlyai fagyasztva, csak az új osztályozó réteg tanul, Adam optimalizálóval, $LR = 10^{-3}$.
+        \item \textbf{Finomhangolás} (10 epoch): a backbone felső 40 rétege kiolvasztva, $LR = 10^{-5}$. A BatchNormalization rétegek végig fagyasztva maradnak, hogy a kis batch-ek statisztikái ne rontsák el az előtanított értékeket.
+    \end{enumerate}
+    \item \textbf{Callbackek:} a legjobb validációs pontosságú modell mentése, \texttt{EarlyStopping} (türelem 3 epoch), \texttt{ReduceLROnPlateau} (0,3-szoros csökkentés 2 epoch után).
+    \item \textbf{Hardver:} a tanítás Apple Mac processzorán (CPU-n), GPU nélkül futott, kb. 71 perc alatt.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{EfficientNet-B0 osztályonkénti eredményei a teljes Kaggle test halmazon (finomhangolás után)}
+\label{tab:effnet_report}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Osztály & Precision & Recall & F1-score & Support \\
+\midrule
+Aloe\_Anthracnose & 0.770 & 0.790 & 0.780 & 377 \\
+Aloe\_Healthy & 0.851 & 0.840 & 0.845 & 537 \\
+Aloe\_LeafSpot & 0.693 & 0.722 & 0.707 & 378 \\
+Aloe\_Rust & 0.493 & 0.759 & 0.598 & 195 \\
+Aloe\_Sunburn & 0.880 & 0.595 & 0.710 & 383 \\
+Cactus\_Dactylopius\_Opuntia & 0.970 & 0.914 & 0.941 & 35 \\
+Cactus\_Healthy & 0.903 & 0.966 & 0.933 & 29 \\
+Money\_Plant\_Bacterial\_wilt\_disease & 1.000 & 0.750 & 0.857 & 4 \\
+Money\_Plant\_Healthy & 0.923 & 1.000 & 0.960 & 12 \\
+Money\_Plant\_Manganese\_Toxicity & 1.000 & 1.000 & 1.000 & 9 \\
+Snake\_Plant\_Anthracnose & 0.571 & 0.667 & 0.615 & 6 \\
+Snake\_Plant\_Healthy & 0.909 & 1.000 & 0.952 & 10 \\
+Snake\_Plant\_Leaf\_Withering & 0.900 & 0.750 & 0.818 & 12 \\
+Spider\_Plant\_Fungal\_leaf\_spot & 1.000 & 0.778 & 0.875 & 9 \\
+Spider\_Plant\_Healthy & 0.778 & 1.000 & 0.875 & 7 \\
+Spider\_Plant\_Leaf\_Tip\_Necrosis & 1.000 & 1.000 & 1.000 & 8 \\
+\midrule
+Accuracy & & & 0.759 & 2011 \\
+Macro avg & 0.853 & 0.846 & 0.842 & 2011 \\
+Weighted avg & 0.782 & 0.759 & 0.762 & 2011 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A gyengébb teljesítményt szinte teljesen az \textbf{aloe-betegségek egymással való összekeverése} okozza: a rozsdabetegség (F1 0,598), a levélfoltosság (0,707) és a napperzselés (0,710) foltjai $224 \times 224$ pixeles felbontáson vizuálisan nagyon hasonlók. A kaktusz, a pénzlevelű pilea, a tigrislevél és a zöldike osztályai jóval jobban teljesítenek, ezeknek a test halmazban viszont csak 4--35 képe van, így az F1-értékeik bizonytalanok.
+
+\subsection{Finomhangolás}
+
+Mivel az első futás végén a validációs pontosság még emelkedett (72,9\%-ról 74,9\%-ra a finomhangolási fázisban), és az \texttt{EarlyStopping} sem állította le a tanítást, a modellt a legjobb állapotából tovább tanítottuk:
+
+\begin{itemize}
+    \item a backbone felső \textbf{100 rétege} kiolvasztva (40 helyett),
+    \item legfeljebb 15 további epoch, $LR = 10^{-5}$, változatlan augmentációval és osztálysúlyokkal,
+    \item tanítási idő kb. 57 perc.
+\end{itemize}
+
+\[ \text{Accuracy: } 0.738 \rightarrow 0.759 \quad (\Delta = +0.021), \qquad \text{Macro-F1: } 0.832 \rightarrow 0.842 \]
+
+\begin{table}[H]
+\centering
+\caption{EfficientNet-B0 első és továbbtanított futásának összehasonlítása a teljes Kaggle test halmazon}
+\label{tab:effnet_compare}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Osztály & P régi & P új & R régi & R új & F1 régi & F1 új & $\Delta$F1 \\
+\midrule
+Aloe\_Anthracnose & 0.747 & 0.770 & 0.790 & 0.790 & 0.768 & 0.780 & +0.012 \\
+Aloe\_Healthy & 0.854 & 0.851 & 0.797 & 0.840 & 0.825 & 0.845 & +0.021 \\
+Aloe\_LeafSpot & 0.650 & 0.693 & 0.712 & 0.722 & 0.679 & 0.707 & +0.028 \\
+Aloe\_Rust & 0.466 & 0.493 & 0.733 & 0.759 & 0.570 & 0.598 & +0.028 \\
+Aloe\_Sunburn & 0.879 & 0.880 & 0.569 & 0.595 & 0.691 & 0.710 & +0.019 \\
+Cactus\_Dactylopius\_Opuntia & 0.970 & 0.970 & 0.914 & 0.914 & 0.941 & 0.941 & +0.000 \\
+Cactus\_Healthy & 0.903 & 0.903 & 0.966 & 0.966 & 0.933 & 0.933 & +0.000 \\
+Money\_Plant\_Bacterial\_wilt\_disease & 1.000 & 1.000 & 0.750 & 0.750 & 0.857 & 0.857 & +0.000 \\
+Money\_Plant\_Healthy & 0.923 & 0.923 & 1.000 & 1.000 & 0.960 & 0.960 & +0.000 \\
+Money\_Plant\_Manganese\_Toxicity & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+Snake\_Plant\_Anthracnose & 0.571 & 0.571 & 0.667 & 0.667 & 0.615 & 0.615 & +0.000 \\
+Snake\_Plant\_Healthy & 0.909 & 0.909 & 1.000 & 1.000 & 0.952 & 0.952 & +0.000 \\
+Snake\_Plant\_Leaf\_Withering & 0.900 & 0.900 & 0.750 & 0.750 & 0.818 & 0.818 & +0.000 \\
+Spider\_Plant\_Fungal\_leaf\_spot & 0.875 & 1.000 & 0.778 & 0.778 & 0.824 & 0.875 & +0.051 \\
+Spider\_Plant\_Healthy & 0.778 & 0.778 & 1.000 & 1.000 & 0.875 & 0.875 & +0.000 \\
+Spider\_Plant\_Leaf\_Tip\_Necrosis & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 & +0.000 \\
+\midrule
+macro avg & 0.839 & 0.853 & 0.839 & 0.846 & 0.832 & 0.842 & +0.010 \\
+weighted avg & 0.767 & 0.782 & 0.738 & 0.759 & 0.743 & 0.762 & +0.020 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+A javulás az aloe-osztályokon jelentkezett, a többi osztály eredménye nem változott. A 15 epoch alatt a validációs pontosság végig 75--76\% körül mozgott, tehát ennél a felbontásnál és beállításnál a modell elérte a teljesítménye plafonját.
+
+Kontrollként a modellt csak a 9 osztályos Mendeley-adatbázison is betanítottuk ugyanezzel a beállítással (kb. 12 perc). Ezen a modell \textbf{95,8\%-os accuracy}-t és 0,957-es macro-F1-et ért el, ami azt mutatja, hogy az EfficientNet-B0 a jobb minőségű, kiegyensúlyozott adatokon jól teljesít.
+
+
+\section{Összehasonlítás és konklúzió}
+
+\subsection{Erőforrásigény}
+
+\begin{table}[H]
+\centering
+\caption{A két modell erőforrásigénye}
+\label{tab:resources}
+\begin{tabular}{lcc}
+\toprule
+ & ResNet50 & EfficientNet-B0 \\
+\midrule
+Paraméterek (16 osztályos fejjel) & kb. 23,5 millió & 4,07 millió \\
+Számításigény (egy kép) & 4,1 GFLOPs & 0,39 GFLOPs \\
+TensorFlow Lite modell (float16) & -- & 8,1 MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Az EfficientNet-B0 kb. \textbf{5,8-szor kevesebb paraméterrel} és kb. \textbf{tízszer kisebb számításigénnyel} dolgozik, mint a ResNet50.
+
+\subsection{Pontosság}
+
+A két modell eredményei a \ref{tab:resnet50_report}. és a \ref{tab:effnet_report}.~táblázatban \textbf{nem vethetők össze közvetlenül}, mert eltérő test halmazon születtek: a ResNet50 a szűrt, 1\,107 képes halmazon, az EfficientNet-B0 a teljes, 2\,011 képes Kaggle test halmazon, amelynek kb. 90\%-a nehéz aloe-kép.
+
+Ezért az EfficientNet-B0 modellt kiértékeltük a két adatbázis \textbf{egyesített test halmazán} is (2\,723 kép). A nem-aloe 11 osztály képei ebben pontosan megegyeznek a ResNet50 szűrt test halmazáéval, így ezen az osztályokon az eredmények közvetlenül összevethetők (\ref{tab:fair_compare}.~táblázat). Az aloe-osztályok szűrési szabályát nem tudtuk pontosan reprodukálni, ezért azokat ebből az összehasonlításból kihagytuk.
+
+\begin{table}[H]
+\centering
+\caption{F1-értékek a közös test képeken (a 11 nem-aloe osztály, 853 kép)}
+\label{tab:fair_compare}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Osztály & ResNet50 & ResNet50 v2 & EfficientNet-B0 & Support \\
+\midrule
+Cactus\_Dactylopius\_Opuntia & 0.957 & 0.971 & 0.941 & 35 \\
+Cactus\_Healthy & 0.949 & 0.966 & 0.933 & 29 \\
+Money\_Plant\_Bacterial\_wilt\_disease & 1.000 & 1.000 & 0.933 & 80 \\
+Money\_Plant\_Healthy & 1.000 & 1.000 & 0.974 & 96 \\
+Money\_Plant\_Manganese\_Toxicity & 1.000 & 1.000 & 0.966 & 85 \\
+Snake\_Plant\_Anthracnose & 0.981 & 0.987 & 0.816 & 79 \\
+Snake\_Plant\_Healthy & 0.989 & 0.995 & 0.947 & 91 \\
+Snake\_Plant\_Leaf\_Withering & 0.989 & 0.994 & 0.916 & 90 \\
+Spider\_Plant\_Fungal\_leaf\_spot & 0.933 & 0.952 & 0.918 & 88 \\
+Spider\_Plant\_Healthy & 0.947 & 0.957 & 0.911 & 90 \\
+Spider\_Plant\_Leaf\_Tip\_Necrosis & 1.000 & 1.000 & 0.967 & 90 \\
+\midrule
+Macro F1 (11 osztály) & 0.977 & 0.984 & 0.929 & 853 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A közös képeken a \textbf{ResNet50 v2 egyértelműen pontosabb} (macro-F1 0,984 a 0,929-cel szemben). Az EfficientNet-B0 leggyengébb osztálya a tigrislevél antraknózisa (F1 0,816), amelyet egészséges vagy hervadó tigrislevélnek, illetve néhány esetben a pénzlevelű pilea bakteriális hervadásának néz.
+
+Az eredmény értelmezésénél figyelembe kell venni, hogy a 16 osztályos EfficientNet-B0 modell \textbf{csak a Kaggle-adatbázis train részén} tanult, ahol a nem-aloe osztályoknak mindössze 135--274 képe volt, és a Mendeley-adatbázis képeit tanítás közben egyáltalán nem látta. A Mendeley-adatbázison külön betanított EfficientNet-B0 (95,8\%) azt mutatja, hogy a különbség jelentős része az eltérő tanítóadatból adódik, nem az architektúrából.
+
+\subsection{Konklúzió}
+
+\begin{itemize}
+    \item A \textbf{ResNet50 v2} a legpontosabb vizsgált modell, 97,9\%-os accuracy-vel a szűrt test halmazon. Szerveroldali futtatásra ez a megfelelő választás.
+    \item Az \textbf{EfficientNet-B0} pontossága alacsonyabb, de kb. hatod akkora és tizedannyi számítást igényel, a 8,1~MB-os TensorFlow Lite modell pedig közvetlenül beépíthető a mobilalkalmazásba. Készüléken futó felismeréshez ez a megfelelő választás.
+    \item A legnagyobb kihívást mindkét modellnél az \textbf{aloe-betegségek} (rozsda, levélfoltosság, napperzselés) megkülönböztetése jelenti.
+\end{itemize}
+
+\subsection{További fejlesztési lehetőségek}
+
+\begin{itemize}
+    \item Az EfficientNet-B0 tanítása a \textbf{két adatbázis egyesített train részén}, és kiértékelése pontosan ugyanazon a szűrt test halmazon, mint a ResNet50.
+    \item A ResNet50 v2-nél bevált módszerek (label smoothing, erősebb színaugmentáció, cosine ütemező) alkalmazása az EfficientNet-B0-ra is.
+    \item Nagyobb felbontású változat (például EfficientNet-B3, $300 \times 300$ pixel) kipróbálása az aloe-betegségek finomabb foltjainak megkülönböztetésére, vagy az EfficientNet-Lite változat a még gyorsabb mobilos futásért.
+    \item A modell bekötése a mobilalkalmazásba, és a tesztelés valós, telefonnal készült felvételeken.
+\end{itemize}
+
+\pagebreak
+
+\begin{thebibliography}{99}
+
+\bibitem{infrared}
+Zhai Y., Zhou L., Qi H., Gao P., Zhang C. (2023).
+\textit{Application of Visible/Near-Infrared Spectroscopy and Hyperspectral Imaging with Machine Learning for High-Throughput Plant Heavy Metal Stress Phenotyping: A Review.}
+Plant Phenomics, 5:0124. doi: 10.34133/plantphenomics.0124
+
+\bibitem{heavymetal}
+Mohamed H. I., Ullah I., Toor M. D., Tanveer N. A., Din M. M. U., Basit A., Sultan Y., Muhammad M., Rehman M. U. (2025).
+\textit{Heavy metals toxicity in plants: understanding mechanisms and developing coping strategies for remediation: a review.}
+Bioresources and Bioprocessing, 12(1):95. doi: 10.1186/s40643-025-00930-4
+
+\bibitem{PlantVillage}
+Mohanty S. P., Hughes D. P., Salathé M. (2016).
+\textit{Using deep learning for image-based plant disease detection.}
+Frontiers in Plant Science, 7:1419. Adatbázis (54\,306 kép, 14 növényfaj, 26 betegség): \url{https://github.com/spmohanty/plantvillage-dataset}
+
+\bibitem{dataset.kaggle}
+Indoor Plant Disease Detection Dataset. Kaggle.
+\url{https://www.kaggle.com/datasets/abdulahad0296/indoor-plant-disease-detection-dataset}
+
+\bibitem{dataset.mendeley}
+Mendeley Data, 7wbstnfpjy, 2. verzió.
+\url{https://data.mendeley.com/datasets/7wbstnfpjy/2}
+
+\bibitem{leafspot.anthracnose2018}
+Islam M. A. (2018).
+\textit{Occurrence of anthracnose disease of Aloe vera (Aloe vera L.) caused by Colletotrichum gloeosporioides and its management.}
+Sher-e-Bangla Agricultural University, Dhaka, Banglades.
+
+\bibitem{Wilt.money}
+Buddenhagen I. W. (1985).
+\textit{Bacterial wilt revisited.}
+In: Bacterial Wilt Disease in Asia and the South Pacific, 13, 126--143.
+
+\bibitem{Manganese.money}
+% TODO: a mangánmérgezés forrása hiányzik, ide egy valódi hivatkozás kell.
+\textbf{[Forrás pótlandó]}
+
+\bibitem{resnet}
+He K., Zhang X., Ren S., Sun J. (2016).
+\textit{Deep Residual Learning for Image Recognition.}
+IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 770--778.
+
+\bibitem{dense}
+Huang G., Liu Z., Van Der Maaten L., Weinberger K. Q. (2017).
+\textit{Densely Connected Convolutional Networks.}
+IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2261--2269. doi: 10.1109/CVPR.2017.243
+
+\bibitem{efficientnet}
+Tan M., Le Q. V. (2019).
+\textit{EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks.}
+International Conference on Machine Learning (ICML), PMLR 97, 6105--6114.
+
+\end{thebibliography}
+
+\end{document}
